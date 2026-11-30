@@ -19,22 +19,22 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
   nodes.forEach((n) => nodeMap.set(n.id, n));
 
   return (
-    <div className="flex flex-col h-full bg-[#090d14] border border-slate-800/90 rounded-xl overflow-hidden">
+    <div className="flex flex-col h-full bg-slate-900 border border-slate-800/90 rounded-xl overflow-hidden">
       {/* Header */}
-      <div className="h-9 shrink-0 px-3 border-b border-slate-800/90 bg-[#0d121c] flex items-center justify-between">
+      <div className="h-9 shrink-0 px-3 border-b border-slate-800/90 bg-slate-850 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Network className="w-3.5 h-3.5 text-violet-400" />
-          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-300">
-            2D Taint &amp; Call Topology
+          <span className="text-xs font-semibold text-slate-200">
+            Where the curses live
           </span>
         </div>
-        <span className="text-[10px] font-mono text-slate-500">
-          Click any node to jump to line
+        <span className="text-[11px] text-slate-400 hidden sm:inline">
+          Select a node to jump to its line
         </span>
       </div>
 
       {/* Crisp Interactive SVG Canvas */}
-      <div className="relative flex-1 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:18px_18px] overflow-hidden">
+      <div className="relative flex-1 bg-[radial-gradient(#1b282d_1px,transparent_1px)] [background-size:18px_18px] overflow-hidden">
         <svg
           viewBox="0 0 640 280"
           className="w-full h-full"
@@ -50,7 +50,7 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
               markerHeight="5"
               orient="auto"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#41555b" />
             </marker>
             <marker
               id="arrow-tainted"
@@ -61,7 +61,7 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
               markerHeight="5"
               orient="auto"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ee4a44" />
             </marker>
           </defs>
 
@@ -86,12 +86,11 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
                 key={edge.id}
                 d={`M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`}
                 fill="none"
-                stroke={edge.tainted ? '#f43f5e' : '#334155'}
+                stroke={edge.tainted ? '#ee4a44' : '#41555b'}
                 strokeWidth={edge.tainted ? 2 : 1.5}
                 strokeDasharray={edge.tainted ? '5 4' : undefined}
                 markerEnd={edge.tainted ? 'url(#arrow-tainted)' : 'url(#arrow-clean)'}
-                className={edge.tainted ? 'animate-pulse' : ''}
-              />
+                              />
             );
           })}
 
@@ -101,13 +100,13 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
             const palette =
               node.kind === 'CURSE'
                 ? node.severity === 'CRITICAL'
-                  ? { fill: '#1f0b14', stroke: '#f43f5e', text: '#fda4af' }
+                  ? { fill: '#2a1010', stroke: '#ee4a44', text: '#ffc4c1' }
                   : { fill: '#1f160a', stroke: '#f59e0b', text: '#fcd34d' }
                 : node.kind === 'SINK'
-                ? { fill: '#071c15', stroke: '#10b981', text: '#6ee7b7' }
+                ? { fill: '#1a2408', stroke: '#c2ea45', text: '#e2f79b' }
                 : node.kind === 'ENTRY'
-                ? { fill: '#131129', stroke: '#8b5cf6', text: '#c4b5fd' }
-                : { fill: '#0c1626', stroke: '#38bdf8', text: '#bae6fd' };
+                ? { fill: '#141e23', stroke: '#879a9d', text: '#d6d8cf' }
+                : { fill: '#0c2c39', stroke: '#62c6e6', text: '#b6e8f8' };
 
             const boxW = node.kind === 'CURSE' || node.kind === 'SINK' ? 168 : 132;
             const maxChars = node.kind === 'CURSE' || node.kind === 'SINK' ? 24 : 18;
@@ -128,7 +127,7 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
                   height={36}
                   rx={8}
                   fill={palette.fill}
-                  stroke={isActive ? '#ffffff' : palette.stroke}
+                  stroke={isActive ? '#f4f1e6' : palette.stroke}
                   strokeWidth={isActive ? 2 : 1.4}
                 />
                 <text
@@ -137,7 +136,7 @@ export const AutopsyGraph2D: React.FC<AutopsyGraph2DProps> = ({
                   textAnchor="middle"
                   fill={palette.text}
                   fontSize="10"
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  fontFamily="'JetBrains Mono', ui-monospace, monospace"
                   fontWeight="600"
                 >
                   {shortLabel}

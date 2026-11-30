@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Code2,
   GitCompare,
@@ -9,6 +9,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { CompilerDiagnostic, Curse, DiffLine } from '../types/necromancer';
+import { computeLineDiff } from '../services/resurrectionEngine';
 
 interface CodeAutopsyEditorProps {
   fileName: string;
@@ -52,6 +53,19 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
     }
   }, [highlightedLine, viewMode]);
 
+  // Side-by-side view always compares against the original, however many fixes were applied
+  const { removedLines, addedLines } = useMemo(() => {
+    const removed = new Set<number>();
+    const added = new Set<number>();
+    if (viewMode === 'split') {
+      for (const d of computeLineDiff(originalCode, code)) {
+        if (d.type === 'removed' && d.oldLineNum !== null) removed.add(d.oldLineNum);
+        if (d.type === 'added' && d.newLineNum !== null) added.add(d.newLineNum);
+      }
+    }
+    return { removedLines: removed, addedLines: added };
+  }, [viewMode, originalCode, code]);
+
   const cursesByLine = new Map<number, Curse[]>();
   curses.forEach((c) => {
     const existing = cursesByLine.get(c.line) || [];
@@ -78,22 +92,22 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      className={`relative flex flex-col h-full bg-[#090d14] border rounded-xl overflow-hidden transition-colors ${
+      className={`relative flex flex-col h-full bg-slate-900 border rounded-xl overflow-hidden transition-colors ${
         isDragging ? 'border-violet-400 bg-violet-950/20' : 'border-slate-800/90'
       }`}
     >
       {/* Drag-and-drop overlay */}
       {isDragging && (
-        <div className="absolute inset-0 z-30 bg-[#070a12]/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 pointer-events-none">
+        <div className="absolute inset-0 z-30 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 pointer-events-none">
           <Upload className="w-8 h-8 text-violet-400 animate-bounce" />
           <span className="text-sm font-semibold text-white">
-            Drop .js / .ts / .tsx file for AST Autopsy
+            Drop a .js, .ts or .tsx file to inspect it
           </span>
         </div>
       )}
 
       {/* Editor Header */}
-      <div className="h-10 shrink-0 px-3 border-b border-slate-800/90 bg-[#0d121c] flex items-center justify-between gap-2">
+      <div className="h-10 shrink-0 px-3 border-b border-slate-800/90 bg-slate-850 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-mono font-semibold text-slate-200 truncate">
             {fileName}
@@ -129,7 +143,7 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
             }`}
           >
             <Columns2 className="w-3 h-3" />
-            <span className="hidden sm:inline">Split Diff</span>
+            <span className="hidden sm:inline">Side by side</span>
           </button>
           <button
             onClick={() => onChangeViewMode('diff')}
@@ -142,7 +156,7 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
             }`}
           >
             <GitCompare className="w-3 h-3" />
-            <span className="hidden sm:inline">Unified Diff</span>
+            <span className="hidden sm:inline">Diff</span>
           </button>
         </div>
       </div>
@@ -155,7 +169,7 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
         >
           <div className="flex items-stretch min-h-full">
             {/* Gutter — moves in 1:1 vertical lockstep with code */}
-            <div className="shrink-0 py-3 pb-7 px-2 bg-[#070a10] border-r border-slate-800/70 select-none text-right min-w-[3.25rem]">
+            <div className="shrink-0 py-3 pb-7 px-2 bg-slate-950 border-r border-slate-800/70 select-none text-right min-w-[3.25rem]">
               {lines.map((_, idx) => {
                 const lineNum = idx + 1;
                 const lineCurses = cursesByLine.get(lineNum);
@@ -230,12 +244,12 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
         <div className="flex-1 grid grid-cols-2 divide-x divide-slate-800/90 min-h-0 overflow-hidden font-mono text-xs leading-6">
           {/* Before Pane */}
           <div className="flex flex-col min-h-0 overflow-auto bg-rose-950/5">
-            <div className="sticky top-0 z-10 px-3 py-1 bg-[#0b0e15] border-b border-slate-800 text-[10px] font-mono uppercase text-rose-400">
-              Original Specimen (Dead)
+            <div className="sticky top-0 z-10 px-3 py-1 bg-slate-850 border-b border-slate-800 text-[11px] font-sans font-semibold text-rose-300">
+              Before
             </div>
             <div className="py-2">
               {originalCode.split(/\r?\n/).map((line, i) => (
-                <div key={i} className="flex px-3 hover:bg-slate-800/30">
+                <div key={i} className={`flex px-3 ${removedLines.has(i + 1) ? 'bg-rose-500/15' : ''}`}>
                   <span className="w-7 shrink-0 text-right pr-2 text-slate-600 select-none">
                     {i + 1}
                   </span>
@@ -247,12 +261,12 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
 
           {/* After Pane */}
           <div className="flex flex-col min-h-0 overflow-auto bg-emerald-950/5">
-            <div className="sticky top-0 z-10 px-3 py-1 bg-[#0b0e15] border-b border-slate-800 text-[10px] font-mono uppercase text-emerald-400">
-              Current Vessel (Resurrected)
+            <div className="sticky top-0 z-10 px-3 py-1 bg-slate-850 border-b border-slate-800 text-[11px] font-sans font-semibold text-emerald-300">
+              After
             </div>
             <div className="py-2">
               {lines.map((line, i) => (
-                <div key={i} className="flex px-3 hover:bg-slate-800/30">
+                <div key={i} className={`flex px-3 ${addedLines.has(i + 1) ? 'bg-emerald-400/15' : ''}`}>
                   <span className="w-7 shrink-0 text-right pr-2 text-slate-600 select-none">
                     {i + 1}
                   </span>
@@ -266,7 +280,7 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
         <div className="flex-1 overflow-auto font-mono text-xs leading-6 py-2">
           {diffLines.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-500 text-xs">
-              Click &ldquo;Cast Resurrection&rdquo; or exorcise a curse to generate unified diff.
+              Nothing has changed yet. Select Resurrect code, or fix a single curse, to see the diff.
             </div>
           ) : (
             diffLines.map((d, idx) => (
@@ -297,11 +311,11 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
       )}
 
       {/* Real TypeScript Compiler Diagnostics Footer */}
-      <div className="h-7 shrink-0 px-3 border-t border-slate-800/90 bg-[#0b0f17] flex items-center justify-between text-[11px] font-mono">
+      <div className="h-7 shrink-0 px-3 border-t border-slate-800/90 bg-slate-850 flex items-center justify-between text-[11px] font-mono">
         {errorDiagnostics.length === 0 ? (
           <div className="flex items-center gap-1.5 text-emerald-400">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>tsc AST &amp; Syntax Check: 0 errors</span>
+            <span>TypeScript compiler: no errors</span>
           </div>
         ) : (
           <button
@@ -318,7 +332,7 @@ export const CodeAutopsyEditor: React.FC<CodeAutopsyEditorProps> = ({
             </span>
           </button>
         )}
-        <span className="text-slate-500 hidden sm:inline">Drag &amp; drop any .js/.ts file</span>
+        <span className="text-slate-500 hidden sm:inline">Drop a .js or .ts file anywhere to inspect it</span>
       </div>
     </div>
   );

@@ -5,7 +5,6 @@ import {
   Volume2,
   VolumeX,
   Skull,
-  HeartPulse,
   Sparkles,
   Upload,
   Download,
@@ -16,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { AiProviderConfig, LegacyPreset } from '../types/necromancer';
+import { VitalityMonitor } from './VitalityMonitor';
 
 interface TopBarProps {
   presets: LegacyPreset[];
@@ -28,6 +28,7 @@ interface TopBarProps {
   onDownloadPatch: () => void;
   hasPatch: boolean;
   vitalityScore: number;
+  beforeVitality: number | null;
   curseCount: number;
   isResurrected: boolean;
   isResurrecting: boolean;
@@ -50,6 +51,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onDownloadPatch,
   hasPatch,
   vitalityScore,
+  beforeVitality,
   curseCount,
   isResurrected,
   isResurrecting,
@@ -69,13 +71,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showAiModal, setShowAiModal] = useState(false);
   const [provider, setProvider] = useState<'gemini' | 'openai'>(aiConfig?.provider || 'gemini');
   const [apiKey, setApiKey] = useState<string>(aiConfig?.apiKey || '');
-
-  const vitalityColor =
-    vitalityScore >= 85
-      ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
-      : vitalityScore >= 50
-      ? 'text-amber-400 border-amber-500/30 bg-amber-500/10'
-      : 'text-rose-400 border-rose-500/30 bg-rose-500/10';
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,34 +108,29 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <>
-      <header className="min-h-14 shrink-0 border-b border-slate-800/90 bg-[#0b0f17] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+      <header className="shrink-0 border-b border-slate-800 bg-slate-900 px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* Brand */}
-        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-emerald-500 flex items-center justify-center shadow-lg shadow-violet-950/50 shrink-0">
-            <Skull className="w-4 h-4 text-white" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-emerald-400 flex items-center justify-center shrink-0">
+            <Skull className="w-5 h-5 text-slate-950" strokeWidth={2.25} />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold tracking-tight text-white whitespace-nowrap">
-                DeadCode Necromancer
-              </h1>
-              <span className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                TS AST + KIRO
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 truncate hidden md:block">
-              {fileName} • AST Curse Autopsy &amp; Resurrection
+          <div className="leading-tight">
+            <h1 className="text-[17px] font-extrabold tracking-tight text-slate-50 whitespace-nowrap">
+              DeadCode Necromancer
+            </h1>
+            <p className="text-[11px] text-slate-400 hidden md:block whitespace-nowrap">
+              Finds what is rotting in legacy JavaScript, then fixes it safely
             </p>
           </div>
         </div>
 
-        {/* Input Sources: Presets, File Upload, GitHub URL */}
+        {/* Specimen source: built-in examples, file upload, GitHub URL */}
         <div className="flex items-center gap-1.5 shrink-0">
           <select
-            aria-label="Select Legacy Specimen"
+            aria-label="Choose a code specimen"
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
-            className="bg-slate-900 border border-slate-700/80 text-slate-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-violet-500 cursor-pointer max-w-[175px] truncate whitespace-nowrap"
+            className="h-9 bg-slate-950 border border-slate-700 text-slate-100 text-xs font-medium rounded-lg px-2 focus:border-violet-400 cursor-pointer max-w-[190px] truncate"
           >
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
@@ -148,7 +138,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </option>
             ))}
             {activePresetId === 'custom-upload' && (
-              <option value="custom-upload">Custom: {fileName}</option>
+              <option value="custom-upload">Your file: {fileName}</option>
             )}
           </select>
 
@@ -161,8 +151,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            title="Upload local .js / .ts / .tsx file"
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-700 text-xs transition-colors cursor-pointer"
+            title="Upload a .js / .ts / .tsx file"
+            className="h-9 flex items-center gap-1.5 px-2.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Upload</span>
@@ -170,98 +160,99 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             onClick={() => setShowGithubModal(true)}
-            title="Import raw GitHub file or Gist URL"
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white hover:border-slate-700 text-xs transition-colors cursor-pointer"
+            title="Import a file from a GitHub or Gist URL"
+            className="h-9 flex items-center gap-1.5 px-2.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 text-xs font-medium transition-colors cursor-pointer"
           >
             <GitBranch className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">GitHub</span>
           </button>
         </div>
 
-        {/* Vitality, Engine Mode, Export & Cast */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold ${vitalityColor}`}
-          >
-            <HeartPulse className="w-3.5 h-3.5" />
-            <span>{vitalityScore}%</span>
-            <span className="text-[10px] opacity-75 hidden lg:inline">
-              ({curseCount} {curseCount === 1 ? 'curse' : 'curses'})
-            </span>
-          </div>
+        {/* Vital signs */}
+        <div className="order-last basis-full flex min-w-0">
+          <VitalityMonitor
+            vitalityScore={vitalityScore}
+            beforeVitality={beforeVitality}
+            curseCount={curseCount}
+          />
+        </div>
 
+        {/* Engine, exports, and the resurrect action */}
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
           <button
             onClick={() => setShowAiModal(true)}
-            title="Configure Engine: Local AST or Optional BYOK AI"
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+            title="Choose the fixing engine: local AST rules, or your own AI key"
+            className={`h-9 flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
               aiConfig
-                ? 'border-violet-500/40 bg-violet-500/15 text-violet-300'
-                : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:text-white'
+                ? 'border-violet-500/50 bg-violet-500/15 text-violet-200'
+                : 'border-slate-700 text-slate-200 hover:bg-slate-800'
             }`}
           >
             {aiConfig ? <KeyRound className="w-3.5 h-3.5" /> : <Cpu className="w-3.5 h-3.5" />}
             <span className="hidden md:inline">
-              {aiConfig ? `AI: ${aiConfig.provider.toUpperCase()}` : 'Local AST'}
+              {aiConfig ? `AI: ${aiConfig.provider === 'gemini' ? 'Gemini' : 'OpenAI'}` : 'Local engine'}
             </span>
           </button>
 
-          <button
-            onClick={onDownloadCode}
-            title="Download current file (.ts)"
-            className="p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-emerald-300 hover:border-slate-700 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-
-          {hasPatch && (
+          <div className="flex items-center h-9 rounded-lg border border-slate-700 divide-x divide-slate-700 overflow-hidden">
             <button
-              onClick={onDownloadPatch}
-              title="Export git-compatible .patch file"
-              className="hidden sm:inline-flex items-center px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-900/80 text-[11px] font-mono text-slate-300 hover:text-white hover:border-slate-700 cursor-pointer"
+              onClick={onDownloadCode}
+              title="Download the current code as .ts"
+              aria-label="Download the current code"
+              className="h-full px-2.5 text-slate-300 hover:bg-slate-800 hover:text-slate-50 transition-colors cursor-pointer"
             >
-              .patch
+              <Download className="w-3.5 h-3.5" />
             </button>
-          )}
-
-          <button
-            onClick={onResetCode}
-            title="Restore Original Specimen"
-            className="p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            onClick={onToggleAudio}
-            title={audioMuted ? 'Unmute Audio Cues' : 'Mute Audio Cues'}
-            className="p-2 rounded-lg border border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors cursor-pointer"
-          >
-            {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-          </button>
+            {hasPatch && (
+              <button
+                onClick={onDownloadPatch}
+                title="Download the changes as a git .patch file"
+                className="h-full px-2.5 text-[11px] font-mono text-slate-300 hover:bg-slate-800 hover:text-slate-50 transition-colors cursor-pointer"
+              >
+                .patch
+              </button>
+            )}
+            <button
+              onClick={onResetCode}
+              title="Restore the original code"
+              aria-label="Restore the original code"
+              className="h-full px-2.5 text-slate-300 hover:bg-slate-800 hover:text-slate-50 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={onToggleAudio}
+              title={audioMuted ? 'Turn sound on' : 'Turn sound off'}
+              aria-label={audioMuted ? 'Turn sound on' : 'Turn sound off'}
+              className="h-full px-2.5 text-slate-300 hover:bg-slate-800 hover:text-slate-50 transition-colors cursor-pointer"
+            >
+              {audioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
 
           <button
             onClick={onCastResurrection}
             disabled={(curseCount === 0 && !aiConfig) || isResurrecting}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`h-9 flex items-center gap-1.5 px-4 rounded-lg text-[13px] font-bold transition-colors ${
               curseCount === 0 && isResurrected
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
-                : 'bg-gradient-to-r from-violet-600 to-emerald-500 hover:from-violet-500 hover:to-emerald-400 text-white shadow-lg shadow-violet-950/60'
+                ? 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/40 cursor-default'
+                : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
             }`}
           >
             {isResurrecting ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Resurrecting...</span>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Resurrecting…</span>
               </>
             ) : curseCount === 0 && isResurrected ? (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-4 h-4" />
                 <span>Resurrected</span>
               </>
             ) : (
               <>
-                <Zap className="w-3.5 h-3.5" />
-                <span>Cast Resurrection</span>
+                <Zap className="w-4 h-4" fill="currentColor" />
+                <span>Resurrect code</span>
               </>
             )}
           </button>
@@ -273,17 +264,17 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Import Legacy File from GitHub"
+          aria-label="Import a file from GitHub"
           className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <form
             onSubmit={handleGithubSubmit}
-            className="w-full max-w-md bg-[#0b0f17] border border-slate-800 rounded-xl p-4 space-y-3 shadow-2xl"
+            className="w-full max-w-md bg-slate-850 border border-slate-800 rounded-xl p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <GitBranch className="w-4 h-4 text-violet-400" />
-                <span>Import Legacy File from GitHub</span>
+                <span>Import a file from GitHub</span>
               </div>
               <button
                 type="button"
@@ -322,10 +313,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 type="submit"
                 disabled={loadingGithub}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-400 hover:bg-emerald-300 text-slate-950 cursor-pointer"
               >
                 {loadingGithub && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Fetch Specimen</span>
+                <span>Import file</span>
               </button>
             </div>
           </form>
@@ -337,17 +328,17 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Resurrection Engine Mode"
+          aria-label="Fixing engine"
           className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <form
             onSubmit={handleSaveAi}
-            className="w-full max-w-md bg-[#0b0f17] border border-slate-800 rounded-xl p-4 space-y-3 shadow-2xl"
+            className="w-full max-w-md bg-slate-850 border border-slate-800 rounded-xl p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <KeyRound className="w-4 h-4 text-emerald-400" />
-                <span>Resurrection Engine Mode</span>
+                <span>Fixing engine</span>
               </div>
               <button
                 type="button"
@@ -359,12 +350,12 @@ export const TopBar: React.FC<TopBarProps> = ({
               </button>
             </div>
             <p className="text-xs text-slate-400">
-              The zero-config <strong>Local TypeScript AST Engine</strong> runs 100% offline.
-              Optionally add your own API key (kept only in browser session memory) for full
-              AI-assisted async/await rewrites verified by our AST compiler.
+              The <strong>local engine</strong> needs no setup and works offline. Add your own
+              API key (kept in memory for this session only) to let an AI model do deeper
+              rewrites, which are then checked by the TypeScript compiler.
             </p>
             <div className="space-y-2">
-              <label className="block text-[11px] font-mono text-slate-400">PROVIDER</label>
+              <label className="block text-xs text-slate-300">Provider</label>
               <div className="grid grid-cols-2 gap-2">
                 {(['gemini', 'openai'] as const).map((p) => (
                   <button
@@ -383,8 +374,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               </div>
             </div>
             <div className="space-y-1">
-              <label className="block text-[11px] font-mono text-slate-400">
-                API KEY (LEAVE BLANK FOR LOCAL AST ONLY)
+              <label className="block text-xs text-slate-300">
+                API key (leave blank to use the local engine)
               </label>
               <input
                 type="password"
@@ -404,13 +395,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                 }}
                 className="text-xs text-slate-400 hover:text-white cursor-pointer"
               >
-                Use Local AST Only
+                Use local engine only
               </button>
               <button
                 type="submit"
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-400 hover:bg-emerald-300 text-slate-950 cursor-pointer"
               >
-                Save Mode
+                Save
               </button>
             </div>
           </form>

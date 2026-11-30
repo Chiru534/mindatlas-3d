@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import confetti from 'canvas-confetti';
 import { LEGACY_PRESETS } from './data/legacyPresets';
 import { analyzeCodeAutopsy } from './services/curseAnalyzer';
 import { resurrectCode } from './services/resurrectionEngine';
@@ -52,6 +51,7 @@ export const App: React.FC = () => {
   const [isResurrecting, setIsResurrecting] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiConfig, setAiConfig] = useState<AiProviderConfig | null>(null);
+  const [joltKey, setJoltKey] = useState<number>(0);
   const [audioMutedState, setAudioMutedState] = useState<boolean>(() => isAudioMuted());
 
   const activePreset = useMemo(
@@ -129,7 +129,7 @@ export const App: React.FC = () => {
     if (aiConfig) {
       setIsResurrecting(true);
       try {
-        const result = await resurrectWithAi(code, report.curses, aiConfig);
+        const result = await resurrectWithAi(code, report.curses, aiConfig, fileName);
         setBeforeVitality(startingVitality);
         setResurrectionMode('ai-assisted');
         setCode(result.resurrectedCode);
@@ -139,12 +139,7 @@ export const App: React.FC = () => {
         setViewMode('split');
         setIsResurrected(true);
         playResurrectChord();
-        confetti({
-          particleCount: 55,
-          spread: 60,
-          origin: { y: 0.7 },
-          colors: ['#10b981', '#8b5cf6', '#38bdf8'],
-        });
+        setJoltKey((k) => k + 1);
       } catch (err) {
         setAiError(err instanceof Error ? err.message : 'AI Resurrection failed');
       } finally {
@@ -153,7 +148,7 @@ export const App: React.FC = () => {
       return;
     }
 
-    const result = resurrectCode(code);
+    const result = resurrectCode(code, undefined, fileName);
     setBeforeVitality(startingVitality);
     setResurrectionMode('local-ast');
     setCode(result.resurrectedCode);
@@ -163,20 +158,15 @@ export const App: React.FC = () => {
     setViewMode('split');
     setIsResurrected(true);
     playResurrectChord();
-    confetti({
-      particleCount: 55,
-      spread: 60,
-      origin: { y: 0.7 },
-      colors: ['#10b981', '#8b5cf6', '#38bdf8'],
-    });
-  }, [aiConfig, code, report.curses, report.vitalityScore]);
+        setJoltKey((k) => k + 1);
+  }, [aiConfig, code, fileName, report.curses, report.vitalityScore]);
 
   const handleExorciseSingle = useCallback(
     (ruleId: string) => {
       if (beforeVitality === null) {
         setBeforeVitality(report.vitalityScore);
       }
-      const result = resurrectCode(code, ruleId);
+      const result = resurrectCode(code, ruleId, fileName);
       setResurrectionMode('local-ast');
       setCode(result.resurrectedCode);
       setAppliedFixes((prev) => Array.from(new Set([...prev, ...result.appliedFixes])));
@@ -184,7 +174,7 @@ export const App: React.FC = () => {
       setUnifiedPatch(result.unifiedPatch);
       playScanPulse();
     },
-    [beforeVitality, code, report.vitalityScore]
+    [beforeVitality, code, fileName, report.vitalityScore]
   );
 
   const handleToggleAudio = useCallback(() => {
@@ -199,7 +189,9 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen lg:h-screen w-full flex flex-col bg-[#07090e] text-slate-100 lg:overflow-hidden">
+    <div className="min-h-screen lg:h-screen w-full flex flex-col bg-slate-950 text-slate-100 lg:overflow-hidden">
+      {/* Defibrillator flash: replays each time code is resurrected */}
+      {joltKey > 0 && <div key={joltKey} className="jolt-overlay" aria-hidden="true" />}
       <TopBar
         presets={LEGACY_PRESETS}
         activePresetId={activePresetId}
@@ -214,6 +206,7 @@ export const App: React.FC = () => {
         onDownloadPatch={() => triggerDownload(`${fileName}.patch`, unifiedPatch)}
         hasPatch={unifiedPatch.length > 0}
         vitalityScore={report.vitalityScore}
+        beforeVitality={beforeVitality}
         curseCount={report.curses.length}
         isResurrected={isResurrected}
         isResurrecting={isResurrecting}
@@ -227,7 +220,7 @@ export const App: React.FC = () => {
 
       {aiError && (
         <div className="bg-rose-950/70 border-b border-rose-500/40 px-4 py-1.5 text-xs text-rose-200 flex items-center justify-between">
-          <span>AI Mode Error: {aiError}</span>
+          <span>The AI rewrite failed: {aiError}</span>
           <button onClick={() => setAiError(null)} className="underline cursor-pointer">
             Dismiss
           </button>
