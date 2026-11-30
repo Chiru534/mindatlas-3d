@@ -9,9 +9,12 @@ only you know how you actually used Kiro, and judges will compare the write-up w
 - [ ] Check the deadline and time zone on the hackathon's Devpost page.
 - [ ] Record the demo video (script below) and upload it where the rules ask.
 - [ ] Fill in the "How we used Kiro" section below, in your own words.
-- [ ] In Kiro, generate `design.md` and `tasks.md` for the `deadcode-necromancer` spec so the
-      spec folder is complete, and confirm the hook in `.kiro/hooks/` is in the format your
-      Kiro version runs.
+- [ ] Read the rules on using other AI tools alongside Kiro, or ask the organisers. Later work
+      on this project was done with Claude Code, and the commit history shows it.
+- [ ] Open the project in Kiro and confirm `.kiro/hooks/test-fix-rules.kiro.hook` appears in
+      the hooks panel and fires when you save `src/services/curseAnalyzer.ts`.
+- [ ] If you have Kiro credits, have Kiro implement task 8 or 9 from
+      `.kiro/specs/deadcode-necromancer/tasks.md`, so there is current Kiro-built work to show.
 - [ ] Confirm the repository is public and the `.kiro/` folder is not in `.gitignore`.
 
 ## One-line pitch
@@ -44,6 +47,11 @@ backend.
 Web Audio, GitHub Pages.
 
 ## How we used Kiro (fill this in)
+
+Facts you can state as they are: the steering file, the requirements spec and the policy hook
+came from the Kiro phase of the project. `design.md`, `tasks.md` and the test-on-save hook were
+written afterwards to document the system as built, and the fix-safety rewrite and current
+interface were done with Claude Code. Describe the Kiro parts from your own experience:
 
 - **Steering:** [How `.kiro/steering/frankenstein-rules.md` shaped the code Kiro wrote.]
 - **Specs:** [How you went from `requirements.md` to working features; what Kiro generated.]

@@ -60,13 +60,20 @@ is checked by the compiler. This is off by default and not needed for anything a
 
 The `.kiro/` folder holds the project's Kiro configuration:
 
-- `.kiro/steering/frankenstein-rules.md`: project identity and coding standards (strict
-  TypeScript, 2D SVG only, every patch covered by tests).
-- `.kiro/specs/deadcode-necromancer/requirements.md`: the requirements, written as
-  WHEN / SHALL acceptance criteria.
+- `.kiro/steering/frankenstein-rules.md`: project identity, coding standards, and the fix-safety
+  and UI rules any new work must follow.
+- `.kiro/specs/deadcode-necromancer/`: `requirements.md` (WHEN / SHALL acceptance criteria),
+  `design.md` (architecture and key decisions) and `tasks.md` (completed tasks mapped to
+  requirements, plus future work).
 - `.kiro/hooks/resurrection-validator.json`: the five policies shown in the app's
   "Kiro policies" tab (`zero-eval-policy`, `sql-parameterization`, `xss-sink-shield`,
   `strict-equality-guard`, `modern-async-flow`).
+- `.kiro/hooks/test-fix-rules.kiro.hook`: on saving the analyzer or the fix engine, runs the
+  tests and checks the change against the fix-safety rules.
+
+The project began in Kiro. Later work, including the fix-safety rewrite and the current
+interface, was done with other AI tooling, and `design.md` and `tasks.md` were written
+afterwards to document the system as built.
 
 ## Run it locally
 

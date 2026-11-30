@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "name": "Test fix rules on save",
+  "description": "When the analyzer or the resurrection engine changes, run the tests and check the fix-safety rules from the steering file.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "src/services/curseAnalyzer.ts",
+      "src/services/resurrectionEngine.ts"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A fix-engine file was just saved. Run `npm test` and `npm run lint`. If anything fails, show the failing test and the smallest change that fixes it. Then check the edit against the Fix Safety Rules in .kiro/steering/frankenstein-rules.md: every new or changed rule must emit either offset-exact edits or a manualReview reason, must not use a whole-file regex pass, and must have a detection test, a fix test and a 'left alone' test in src/services/resurrectionEngine.test.ts. List any rule that is missing one of these."
+  }
+}
