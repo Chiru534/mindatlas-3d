@@ -17,7 +17,8 @@ function stripMarkdownFences(raw: string): string {
 export async function resurrectWithAi(
   sourceCode: string,
   curses: Curse[],
-  config: AiProviderConfig
+  config: AiProviderConfig,
+  fileName = 'specimen.ts'
 ): Promise<ResurrectionResult> {
   const beforeReport = analyzeCodeAutopsy(sourceCode);
   const curseList =
@@ -91,7 +92,7 @@ ${sourceCode}
   const resurrectedCode = stripMarkdownFences(rawResponseText);
   const afterReport = analyzeCodeAutopsy(resurrectedCode);
   const diffLines = computeLineDiff(sourceCode, resurrectedCode);
-  const unifiedPatch = buildUnifiedPatch(diffLines, 'specimen.ts');
+  const unifiedPatch = buildUnifiedPatch(diffLines, fileName);
 
   return {
     resurrectedCode,
@@ -99,6 +100,7 @@ ${sourceCode}
       `AI-assisted full structural refactor via ${config.provider.toUpperCase()}`,
       `Verified with local TypeScript AST & compiler (${afterReport.diagnostics.length} diagnostics)`,
     ],
+    skippedFixes: [],
     diffLines,
     unifiedPatch,
     mode: 'ai-assisted',

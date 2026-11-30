@@ -17,6 +17,8 @@ export interface Curse {
   line: number;
   snippet: string;
   fixSummary: string;
+  /** Set when no behaviour-preserving automatic fix exists; explains what a human must do. */
+  manualReview?: string;
 }
 
 export interface CompilerDiagnostic {
@@ -72,6 +74,8 @@ export interface DiffLine {
 export interface ResurrectionResult {
   resurrectedCode: string;
   appliedFixes: string[];
+  /** Fixes that were not applied: curses needing manual review, or fixes reverted by the compiler guard. */
+  skippedFixes: string[];
   diffLines: DiffLine[];
   unifiedPatch: string;
   mode: 'local-ast' | 'ai-assisted';

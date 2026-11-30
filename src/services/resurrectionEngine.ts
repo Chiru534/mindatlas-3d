@@ -1,219 +1,135 @@
-import * as ts from 'typescript';
-import { DiffLine, ResurrectionResult } from '../types/necromancer';
-import { analyzeCodeAutopsy, inspectAst } from './curseAnalyzer';
+import { CompilerDiagnostic, DiffLine, ResurrectionResult } from '../types/necromancer';
+import { buildAutopsyReport, inspectAst } from './curseAnalyzer';
 
 interface TextEdit {
   start: number;
   end: number;
   replacement: string;
   label: string;
+  ruleId: string;
+}
+
+function errorCountsByCode(diagnostics: CompilerDiagnostic[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const d of diagnostics) {
+    if (d.category !== 'error') continue;
+    counts.set(d.code, (counts.get(d.code) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** True when `after` contains a compiler error that `before` did not already have. */
+function introducesErrors(before: CompilerDiagnostic[], after: CompilerDiagnostic[]): boolean {
+  const baseline = errorCountsByCode(before);
+  for (const [code, count] of errorCountsByCode(after)) {
+    if (count > (baseline.get(code) ?? 0)) return true;
+  }
+  return false;
 }
 
 /**
- * Applies conflict-free, AST-offset surgical patches (codemod style)
- * to transform legacy cursed code into clean, modern TypeScript.
+ * Applies edits right-to-left so earlier offsets stay valid. An edit that sits inside a larger
+ * edit is dropped in favour of the larger one; partially overlapping edits are skipped.
  */
-export function resurrectCode(sourceCode: string, targetRuleId?: string): ResurrectionResult {
-  const beforeReport = analyzeCodeAutopsy(sourceCode);
+function applyEdits(sourceCode: string, edits: TextEdit[]): { code: string; labels: string[] } {
+  if (edits.length === 0) return { code: sourceCode, labels: [] };
+
+  const surviving = edits.filter(
+    (inner) =>
+      !edits.some((outer) => {
+        if (outer === inner || outer.end === outer.start) return false;
+        if (inner.start === inner.end) return outer.start < inner.start && inner.start < outer.end;
+        const sameRange = outer.start === inner.start && outer.end === inner.end;
+        return !sameRange && outer.start <= inner.start && inner.end <= outer.end;
+      })
+  );
+  surviving.sort((a, b) => b.start - a.start || b.end - a.end);
+
+  let code = sourceCode;
+  let lastStart = Infinity;
+  let touchedFileStart = false;
+  const labels = new Set<string>();
+  for (const edit of surviving) {
+    if (edit.end > lastStart) continue;
+    code = code.slice(0, edit.start) + edit.replacement + code.slice(edit.end);
+    lastStart = edit.start;
+    labels.add(edit.label);
+    if (edit.start === 0 && edit.replacement === '') touchedFileStart = true;
+  }
+
+  // Deleting the first or last lines can leave stray blank lines at the file edges; keep the
+  // original end-of-file newline style and leave everything in between untouched.
+  if (touchedFileStart) code = code.replace(/^(?:[ \t]*\r?\n)+/, '');
+  const originalEnding = /\r?\n$/.exec(sourceCode)?.[0] ?? '';
+  code = code.replace(/\s+$/, '') + originalEnding;
+
+  return { code, labels: Array.from(labels) };
+}
+
+/**
+ * Applies the behaviour-preserving, AST-offset fixes planned by the analyzer (codemod style).
+ * Curses flagged for manual review are left untouched, and any rule whose fix would introduce
+ * a compiler error is reverted before the result is returned.
+ */
+export function resurrectCode(
+  sourceCode: string,
+  targetRuleId?: string,
+  fileName = 'specimen.ts'
+): ResurrectionResult {
   const inspection = inspectAst(sourceCode);
+  const beforeReport = buildAutopsyReport(inspection, sourceCode);
+
   const edits: TextEdit[] = [];
-  const shouldApply = (ruleId: string) => !targetRuleId || targetRuleId === ruleId;
-
-  // Map SQL var names -> bound parameter expression so we can wire call sites too
-  const sqlVarBindings = new Map<string, string>();
-
+  const skippedFixes: string[] = [];
   for (const hit of inspection.hits) {
-    const { curse, start, end, meta } = hit;
-    if (!shouldApply(curse.ruleId)) continue;
-
-    switch (curse.ruleId) {
-      case 'var-hoisting-leak': {
-        const kw = meta?.targetKeyword || 'const';
-        edits.push({
-          start,
-          end,
-          replacement: kw,
-          label: `Upgraded var declarations to block-scoped ${kw}`,
-        });
-        break;
-      }
-
-      case 'hardcoded-secret': {
-        const varName = meta?.varName || 'API_SECRET';
-        edits.push({
-          start,
-          end,
-          replacement: `process.env.${varName} ?? ""`,
-          label: 'Moved hardcoded secret to process.env',
-        });
-        break;
-      }
-
-      case 'no-eval-injection': {
-        let arg = meta?.argText || '""';
-        // Strip legacy `"(" + expr + ")"` JSONP-style eval wrapper
-        const parenWrap = arg.match(/^["'`]\(["'`]\s*\+\s*([^+]+?)\s*\+\s*["'`]\)["'`]$/);
-        if (parenWrap) {
-          arg = parenWrap[1].trim();
-        }
-        edits.push({
-          start,
-          end,
-          replacement: `JSON.parse(String(${arg}))`,
-          label: 'Replaced eval() RCE vector with JSON.parse()',
-        });
-        break;
-      }
-
-      case 'sql-string-concat': {
-        const baseSql = meta?.baseSql || 'SELECT * FROM table WHERE id =';
-        const paramExpr = meta?.paramExpr || 'input';
-        const sqlVarName = meta?.sqlVarName || '';
-        if (sqlVarName) {
-          sqlVarBindings.set(sqlVarName, paramExpr);
-        }
-        edits.push({
-          start,
-          end,
-          replacement: `"${baseSql} $1"`,
-          label: 'Parameterized SQL query ($1) and bound query parameters',
-        });
-        break;
-      }
-
-      case 'dom-xss-sink': {
-        if (meta?.xssKind === 'innerHTML') {
-          edits.push({
-            start,
-            end,
-            replacement: 'textContent',
-            label: 'Replaced .innerHTML XSS sink with .textContent',
-          });
-        } else if (meta?.xssKind === 'jsx') {
-          const tag = meta.tagName || 'div';
-          const expr = meta.expr || '""';
-          edits.push({
-            start,
-            end,
-            replacement: `<${tag}>{String(${expr})}</${tag}>`,
-            label: 'Removed dangerouslySetInnerHTML XSS sink',
-          });
-        }
-        break;
-      }
-
-      case 'loose-equality': {
-        const op = meta?.replacement || '===';
-        edits.push({
-          start,
-          end,
-          replacement: op,
-          label: 'Enforced strict equality (=== / !==)',
-        });
-        break;
-      }
-
-      case 'unsafe-react-lifecycle': {
-        edits.push({
-          start,
-          end,
-          replacement: 'componentDidMount',
-          label: 'Migrated deprecated UNSAFE_componentWillMount lifecycle',
-        });
-        break;
-      }
-
-      case 'callback-pyramid': {
-        const slice = sourceCode.slice(start, end).trim();
-        const paramPart = slice.replace(/^function\s*/, '');
-        edits.push({
-          start,
-          end,
-          replacement: `${paramPart} => `,
-          label: 'Modernized legacy callback signature to arrow handler',
-        });
-        break;
-      }
-
-      case 'unhandled-promise': {
-        // Append .catch at the exact end of the .then(...) CallExpression so inner SQL call-site edits do not overlap
-        edits.push({
-          start: end,
-          end,
-          replacement: `.catch((err: unknown) => { console.error(err); })`,
-          label: 'Added rejection .catch() handler to promise chain',
-        });
-        break;
-      }
-
-      case 'console-ghost':
-      case 'zombie-commented-code': {
-        edits.push({
-          start,
-          end,
-          replacement: '',
-          label:
-            curse.ruleId === 'console-ghost'
-              ? 'Exorcised stray console.log telemetry'
-              : 'Purged zombie commented-out code',
-        });
-        break;
-      }
+    const { curse, fix } = hit;
+    if (targetRuleId && targetRuleId !== curse.ruleId) continue;
+    if (!fix) {
+      skippedFixes.push(
+        `Line ${curse.line}, ${curse.title}: ${curse.manualReview ?? 'needs manual review'}`
+      );
+      continue;
+    }
+    for (const e of fix.edits) {
+      edits.push({ ...e, label: fix.label, ruleId: curse.ruleId });
     }
   }
 
-  // Also wire db.query(query, cb) -> db.query(query, [param], cb) when SQL var was parameterized
-  if (sqlVarBindings.size > 0) {
-    const visitSqlCallSites = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && node.arguments.length >= 1) {
-        const firstArg = node.arguments[0];
-        if (ts.isIdentifier(firstArg) && sqlVarBindings.has(firstArg.text)) {
-          const boundParam = sqlVarBindings.get(firstArg.text)!;
-          // Insert `[boundParam]` right after firstArg
-          const insertPos = firstArg.getEnd();
-          edits.push({
-            start: insertPos,
-            end: insertPos,
-            replacement: `, [${boundParam}]`,
-            label: 'Parameterized SQL query ($1) and bound query parameters',
-          });
-        }
+  let applied = applyEdits(sourceCode, edits);
+  let afterInspection = inspectAst(applied.code);
+
+  // Compiler guard: if the combined result has a new error, re-apply rule by rule and keep
+  // only the rules that leave the code compiling.
+  if (introducesErrors(inspection.diagnostics, afterInspection.diagnostics)) {
+    const ruleIds = Array.from(new Set(edits.map((e) => e.ruleId)));
+    const accepted = new Set<string>();
+    applied = { code: sourceCode, labels: [] };
+    afterInspection = inspection;
+    for (const ruleId of ruleIds) {
+      const candidate = applyEdits(
+        sourceCode,
+        edits.filter((e) => accepted.has(e.ruleId) || e.ruleId === ruleId)
+      );
+      const candidateInspection = inspectAst(candidate.code);
+      if (introducesErrors(inspection.diagnostics, candidateInspection.diagnostics)) {
+        skippedFixes.push(`${ruleId}: fix reverted because it would introduce a compiler error`);
+        continue;
       }
-      ts.forEachChild(node, visitSqlCallSites);
-    };
-    visitSqlCallSites(inspection.sourceFile);
+      accepted.add(ruleId);
+      applied = candidate;
+      afterInspection = candidateInspection;
+    }
   }
 
-  // Sort edits right-to-left (highest start offset first) and filter overlaps
-  edits.sort((a, b) => b.start - a.start || b.end - a.end);
-
-  let resurrectedCode = sourceCode;
-  let lastStart = Infinity;
-  const appliedFixSet = new Set<string>();
-
-  for (const edit of edits) {
-    if (edit.end > lastStart) continue; // skip nested/overlapping edits safely
-    resurrectedCode =
-      resurrectedCode.slice(0, edit.start) +
-      edit.replacement +
-      resurrectedCode.slice(edit.end);
-    lastStart = edit.start;
-    appliedFixSet.add(edit.label);
-  }
-
-  // Normalize blank lines and strip empty if-blocks left after removing dead console.log statements
-  resurrectedCode = resurrectedCode
-    .replace(/\n\s*if\s*\([^)]+\)\s*\{\s*\n?\s*\}/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  const afterReport = analyzeCodeAutopsy(resurrectedCode);
+  const resurrectedCode = applied.code;
+  const afterReport = buildAutopsyReport(afterInspection, resurrectedCode);
   const diffLines = computeLineDiff(sourceCode, resurrectedCode);
-  const unifiedPatch = buildUnifiedPatch(diffLines, 'specimen.ts');
+  const unifiedPatch = buildUnifiedPatch(diffLines, fileName);
 
   return {
     resurrectedCode,
-    appliedFixes: Array.from(appliedFixSet),
+    appliedFixes: applied.labels,
+    skippedFixes,
     diffLines,
     unifiedPatch,
     mode: 'local-ast',
